@@ -1,19 +1,32 @@
 --[[
-	Aoka Store Hub | @jbtheforge  -  Key Loader (JNKIE)
-	Put THIS file on GitHub as AokaHub.lua. The hub itself goes to JNKIE (Lua scripts), never on GitHub.
+	Aoka Store Hub | @jbtheforge  -  Key Loader (JNKIE), one loadstring for every game
+	Put THIS file on GitHub as AokaHub.lua. The hubs themselves go to JNKIE (Lua scripts), never on GitHub.
+	The loader looks at the game the player is in and loads that game's JNKIE script.
 	Nothing in here is secret: do not add API keys or passwords, everybody can read this file.
 ]]
 
 -- ================================================================ FILL THIS IN
 local CONFIG = {
-	SERVICE = "Aoka Hub", -- JNKIE > Services: the exact name of your service
+	SERVICE = "Aoka Hub", -- JNKIE > Services: the exact name of your service (every script below must be in it)
 	IDENTIFIER = "1255398", -- your JNKIE user id (bottom left in the dashboard)
 	PROVIDER = "Free Key", -- JNKIE > Providers: the exact name of your provider
-	SCRIPT_ID = "df19fcb068e86a4c5b318be229889c99ffad475283586fe8b5ac1805da6c8c6f", -- the long code in "Copy loadstring": .../public/THIS_PART/download
 	TITLE = "Aoka Store Hub",
-	SUBTITLE = "The Forge",
 	DISCORD = "https://discord.gg/pZaGJ95fjY",
 	PREMIUM = true, -- shows the "Premium key" button (opens your Discord)
+
+	-- one line per game: [game.GameId] = { name, JNKIE script id }
+	-- the script id is the long code in "Copy loadstring": .../public/THIS_PART/download
+	-- GameId (not PlaceId) so every place of a game (worlds, raids, dungeons) is covered
+	GAMES = {
+		[7671049560] = { -- The Forge
+			NAME = "The Forge",
+			SCRIPT_ID = "df19fcb068e86a4c5b318be229889c99ffad475283586fe8b5ac1805da6c8c6f",
+		},
+		[10776505075] = { -- Build an AI
+			NAME = "Build an AI",
+			SCRIPT_ID = "5b5903fe91b2a3a481e55ec34db99909d5ee244febdffd16ef53b3beeda014b4",
+		},
+	},
 }
 -- ================================================================
 
@@ -24,6 +37,9 @@ local KEY_FILE = FOLDER .. "/key.txt"
 if not game:IsLoaded() then
 	game.Loaded:Wait()
 end
+
+-- read after loading: an auto-execute run can start before GameId is set
+local GAME = CONFIG.GAMES[game.GameId]
 
 local genv = _G
 if getgenv then
@@ -131,10 +147,13 @@ local function openDiscord()
 end
 
 -- ---------------------------------------------------------------- JNKIE
+local function filled(v)
+	return type(v) == "string" and v ~= "" and not v:find("^PUT_")
+end
+
 local function configured()
-	for _, name in ipairs({ "SERVICE", "IDENTIFIER", "PROVIDER", "SCRIPT_ID" }) do
-		local v = CONFIG[name]
-		if type(v) ~= "string" or v == "" or v:find("^PUT_") then
+	for _, name in ipairs({ "SERVICE", "IDENTIFIER", "PROVIDER" }) do
+		if not filled(CONFIG[name]) then
 			return false, name
 		end
 	end
@@ -155,7 +174,7 @@ local function sdk()
 			lib.service = CONFIG.SERVICE
 			lib.identifier = CONFIG.IDENTIFIER
 			lib.provider = CONFIG.PROVIDER
-			lib.script_id = CONFIG.SCRIPT_ID
+			lib.script_id = GAME.SCRIPT_ID
 			Junkie = lib
 			return lib
 		end
@@ -293,7 +312,7 @@ local function openWindow(firstText, firstBad, firstKey)
 		TextSize = 13,
 		TextColor3 = DIM,
 		TextXAlignment = Enum.TextXAlignment.Left,
-		Text = CONFIG.SUBTITLE .. "  ·  Enter your key to continue",
+		Text = GAME.NAME .. "  ·  Enter your key to continue",
 	}, card)
 
 	local close = make("TextButton", {
@@ -546,6 +565,24 @@ local function openWindow(firstText, firstBad, firstKey)
 end
 
 -- ---------------------------------------------------------------- start
+-- unsupported game, or a game whose script is not on JNKIE yet: say so, no key window
+if type(GAME) ~= "table" then
+	toast(CONFIG.TITLE .. " does not support this game yet. Check our Discord for supported games.", 10)
+	warn("[Aoka Store Hub] no hub for GameId " .. tostring(game.GameId))
+	if current() then
+		genv.AOKA_KEY_LOADER = nil
+	end
+	return
+end
+if not filled(GAME.SCRIPT_ID) then
+	toast(tostring(GAME.NAME) .. " is coming soon. Check our Discord for updates.", 10)
+	warn("[Aoka Store Hub] key loader: fill in the SCRIPT_ID of " .. tostring(GAME.NAME))
+	if current() then
+		genv.AOKA_KEY_LOADER = nil
+	end
+	return
+end
+
 local okCfg, missing = configured()
 if not okCfg then
 	toast("The loader is not set up yet: " .. tostring(missing), 10)
